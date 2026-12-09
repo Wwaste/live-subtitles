@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>同传字幕</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">同传字幕 <span class="brand-sub">Gemini Live Translate</span></div>
+
+  <div class="controls">
+    <div class="seg" role="radiogroup" aria-label="声音来源">
+      <button type="button" class="seg-btn" role="radio" aria-checked="true" data-source="mic">麦克风</button>
+      <button type="button" class="seg-btn" role="radio" aria-checked="false" data-source="tab">标签页声音</button>
+    </div>
+    <label class="field" id="micField">
+      <span class="sr">麦克风设备</span>
+      <select id="micSelect"><option value="">默认麦克风</option></select>
+    </label>
+    <label class="field">
+      <span class="field-label">译成</span>
+      <select id="targetSelect"></select>
+    </label>
+  </div>
+
+  <div class="actions">
+    <span class="status" id="status" aria-live="polite">未开始</span>
+    <button type="button" class="btn-ghost" id="settingsBtn" aria-haspopup="dialog">设置</button>
+    <button type="button" class="btn-primary" id="startBtn">开始收听</button>
+  </div>
+</header>
+
+<main class="stage" id="stage">
+  <h1 class="sr">实时翻译字幕</h1>
+  <div class="transcript" id="transcript" tabindex="0" aria-label="字幕记录"></div>
+
+  <section class="empty" id="empty" aria-labelledby="emptyTitle">
+    <h2 id="emptyTitle">把听到的话实时翻成字幕</h2>
+    <p>声音送给 Google 的 Gemini Live Translate，原文和译文会在这里一句句出来。源语言不用选，它会自己识别。</p>
+    <ol class="steps">
+      <li id="stepKey"><span class="step-state" aria-hidden="true"></span><span>在<button type="button" class="link" data-open-settings>设置</button>里填入 Gemini API key</span></li>
+      <li><span class="step-state" aria-hidden="true"></span><span>在上面选声音来源和目标语言</span></li>
+      <li><span class="step-state" aria-hidden="true"></span><span>点“开始收听”，浏览器会请求麦克风或共享权限</span></li>
+    </ol>
+    <p class="hint">听电脑里正在播放的视频或网课：选“标签页声音”，在弹窗里选那个标签页，并勾选“共享标签页音频”。</p>
+  </section>
+
+  <div class="error" id="error" role="alert" hidden>
+    <p id="errorText"></p>
+    <button type="button" class="link" id="retryBtn">重试</button>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="meter" aria-hidden="true"><div class="meter-fill" id="meterFill"></div></div>
+  <div class="foot-row">
+    <div class="foot-stats">
+      <span>时长 <b class="num" id="elapsed">0:00</b></span>
+      <span>句段 <b class="num" id="segCount">0</b></span>
+      <span id="reconnects" hidden>重连 <b class="num" id="reconnectCount">0</b> 次</span>
+    </div>
+    <div class="foot-tools">
+      <div class="seg seg-small" role="radiogroup" aria-label="显示内容">
+        <button type="button" class="seg-btn" role="radio" aria-checked="true" data-view="both">双语</button>
+        <button type="button" class="seg-btn" role="radio" aria-checked="false" data-view="trans">只看译文</button>
+      </div>
+      <div class="sizer" aria-label="字号">
+        <button type="button" class="btn-icon" id="smaller" aria-label="字号调小">A−</button>
+        <span class="num" id="sizeLabel">34</span>
+        <button type="button" class="btn-icon" id="bigger" aria-label="字号调大">A+</button>
+      </div>
+      <button type="button" class="btn-ghost" id="copyBtn">复制全文</button>
+      <button type="button" class="btn-ghost" id="exportBtn">导出 .txt</button>
+      <button type="button" class="btn-ghost" id="clearBtn">清空</button>
+    </div>
+  </div>
+</footer>
+
+<dialog class="sheet" id="settings" aria-labelledby="settingsTitle">
+  <form method="dialog" id="settingsForm">
+    <h2 id="settingsTitle">设置</h2>
+    <label class="row">
+      <span class="row-label">Gemini API key</span>
+      <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="AIza…">
+      <span class="row-note">只存在这台电脑的浏览器里（localStorage），连接时直接发给 Google。在 Google AI Studio 的 API keys 页面申请。</span>
+    </label>
+    <label class="row">
+      <span class="row-label">模型</span>
+      <select id="modelSelect">
+        <option value="gemini-4-live-translate">gemini-4-live-translate（新版，延迟更低）</option>
+        <option value="gemini-3.5-live-translate-preview">gemini-3.5-live-translate-preview</option>
+      </select>
+    </label>
+    <label class="row row-check">
+      <input type="checkbox" id="playAudio">
+      <span>同时播放译出的语音（用麦克风时请戴耳机，否则会被重新收进去）</span>
+    </label>
+    <label class="row row-check">
+      <input type="checkbox" id="echoTarget">
+      <span>说话内容已经是目标语言时也照样输出（默认不输出，原文仍会显示）</span>
+    </label>
+    <div class="sheet-actions">
+      <button type="submit" class="btn-primary" value="save">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
