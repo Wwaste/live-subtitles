@@ -5,10 +5,12 @@
 
 const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
+// 代码照 Gemini Live Translate 文档的支持语言表写。中文必须写明字形：
+// 只传 'zh' 时文档里没有这个代码，模型会自己挑，实际用下来常常译成繁体。
 const LANGUAGES = [
-  ['zh', '中文'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'],
+  ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'],
   ['fr', 'Français'], ['de', 'Deutsch'], ['es', 'Español'], ['it', 'Italiano'],
-  ['pt', 'Português'], ['ru', 'Русский'], ['ar', 'العربية'], ['hi', 'हिन्दी'],
+  ['pt-BR', 'Português (Brasil)'], ['pt-PT', 'Português (Portugal)'], ['ru', 'Русский'], ['ar', 'العربية'], ['hi', 'हिन्दी'],
   ['th', 'ไทย'], ['vi', 'Tiếng Việt'], ['id', 'Bahasa Indonesia'], ['tr', 'Türkçe'],
   ['nl', 'Nederlands'], ['pl', 'Polski'], ['uk', 'Українська'], ['sv', 'Svenska'],
 ];
@@ -41,7 +43,8 @@ const store = {
 const prefs = {
   apiKey: store.get('apiKey', ''),
   model: store.get('model', 'gemini-4-live-translate'),
-  target: store.get('target', 'zh'),
+  // 旧版本存的是文档里没有的 'zh'、'pt'，读出来时换成对应的有效代码
+  target: ({ zh: 'zh-Hans', pt: 'pt-BR' })[store.get('target', 'zh-Hans')] || store.get('target', 'zh-Hans'),
   source: store.get('source', 'mic'),
   micId: store.get('micId', ''),
   playAudio: store.get('playAudio', false),
