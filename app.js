@@ -36,6 +36,16 @@ const els = {
   modelSelect: $('modelSelect'), playAudio: $('playAudio'), echoTarget: $('echoTarget'),
 };
 
+// 浏览器拿到了旧缓存的页面配新脚本时，页面上缺新加的元素。这时绕过缓存重新载入一次，不在半新半旧的页面上运行
+if (!els.sideList || !els.mainJump) {
+  if (!sessionStorage.getItem('lt.reloaded')) {
+    sessionStorage.setItem('lt.reloaded', '1');
+    location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+  }
+  throw new Error('页面和脚本版本不一致，请刷新页面');
+}
+sessionStorage.removeItem('lt.reloaded');
+
 // ---------- 设置（只存在本机浏览器） ----------
 const store = {
   get(k, d) { try { const v = localStorage.getItem('lt.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
