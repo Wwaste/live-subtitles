@@ -30,6 +30,7 @@ const els = {
   meterFill: $('meterFill'), elapsed: $('elapsed'), segCount: $('segCount'),
   reconnects: $('reconnects'), reconnectCount: $('reconnectCount'),
   smaller: $('smaller'), bigger: $('bigger'), sizeLabel: $('sizeLabel'),
+  mainJump: $('mainJump'), side: $('side'), sideList: $('sideList'), sideJump: $('sideJump'), sideBtn: $('sideBtn'),
   copyBtn: $('copyBtn'), exportBtn: $('exportBtn'), clearBtn: $('clearBtn'),
   settings: $('settings'), settingsForm: $('settingsForm'), apiKey: $('apiKey'),
   modelSelect: $('modelSelect'), playAudio: $('playAudio'), echoTarget: $('echoTarget'),
@@ -51,6 +52,7 @@ const prefs = {
   echoTarget: store.get('echoTarget', false),
   view: store.get('view', 'both'),
   size: store.get('size', 34),
+  side: store.get('side', true),
 };
 
 // ---------- 运行状态 ----------
@@ -90,6 +92,7 @@ if (!canShareTab) {
 }
 setSource(prefs.source, false);
 setView(prefs.view);
+setSide(prefs.side);
 setSize(prefs.size);
 refreshKeyStep();
 listMics();
@@ -121,6 +124,11 @@ function setView(v) {
   document.body.dataset.view = v;
   document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === v)));
 }
+function setSide(on) {
+  prefs.side = on; store.set('side', on);
+  document.body.dataset.side = on ? 'on' : 'off';
+  els.sideBtn.setAttribute('aria-pressed', String(on));
+}
 function setSize(px) {
   prefs.size = Math.max(20, Math.min(64, px)); store.set('size', prefs.size);
   document.documentElement.style.setProperty('--sub', prefs.size + 'px');
@@ -132,6 +140,7 @@ document.querySelectorAll('[data-source]').forEach((b) => b.addEventListener('cl
   setSource(b.dataset.source);
 }));
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+els.sideBtn.addEventListener('click', () => { setSide(!prefs.side); if (prefs.side) sideFollow.resume(); });
 els.smaller.addEventListener('click', () => setSize(prefs.size - 2));
 els.bigger.addEventListener('click', () => setSize(prefs.size + 2));
 els.micSelect.addEventListener('change', () => { prefs.micId = els.micSelect.value; store.set('micId', prefs.micId); });
@@ -163,7 +172,8 @@ els.settingsForm.addEventListener('submit', () => {
 els.startBtn.addEventListener('click', () => (state.running ? stop() : start()));
 els.retryBtn.addEventListener('click', () => { hideError(); start(); });
 els.clearBtn.addEventListener('click', () => {
-  state.segments = []; els.transcript.textContent = ''; updateCounts();
+  state.segments = []; els.transcript.textContent = ''; els.sideList.textContent = ''; updateCounts();
+  mainFollow.resume(); sideFollow.resume();
   els.stage.classList.toggle('has-content', state.running);
 });
 els.copyBtn.addEventListener('click', async () => {
@@ -525,26 +535,107 @@ function renderNewSegment(seg) {
   item.append(time, orig, trans);
   seg.el = item;
   els.transcript.append(item);
+
+  // 右侧译文栏里的同一段：时间不参与选中，复制出来只有译文
+  const line = document.createElement('p'); line.className = 'side-item';
+  const t2 = document.createElement('span'); t2.className = 'side-time num'; t2.textContent = clock(seg.rel);
+  const text = document.createElement('span'); text.className = 'side-text'; text.lang = prefs.target;
+  line.append(t2, text);
+  seg.sideEl = line;
+  els.sideList.append(line);
+
+  seg.fresh = true;
   markCurrent();
   updateCounts();
 }
 
 function updateSegment(seg) {
-  const stick = isNearBottom();
-  seg.el.querySelector('.seg-orig').textContent = seg.orig;
-  seg.el.querySelector('.seg-trans').textContent = seg.trans;
-  if (stick) els.transcript.scrollTop = els.transcript.scrollHeight;
+  setText(seg.el.querySelector('.seg-orig'), seg.orig);
+  setText(seg.el.querySelector('.seg-trans'), seg.trans);
+  setText(seg.sideEl.querySelector('.side-text'), seg.trans);
+  mainFollow.afterUpdate(seg.fresh);
+  sideFollow.afterUpdate(seg.fresh);
+  seg.fresh = false;
 }
 
+// 新到的字只追加在后面，不整段重写：整段重写会把用户正在选中的文字冲掉
+function setText(el, text) {
+  const cur = el.textContent;
+  if (text === cur) return;
+  if (cur && text.startsWith(cur)) el.append(text.slice(cur.length));
+  else el.textContent = text;
+}
+
+// 最后一段用大字显示。用户正选着某一段时，那一段先保持原样，免得字在手指下面突然变小
 function markCurrent() {
   const items = els.transcript.querySelectorAll('.seg-item');
-  items.forEach((el, i) => el.classList.toggle('current', i === items.length - 1));
+  const sel = getSelection();
+  const held = sel && !sel.isCollapsed && sel.anchorNode ? sel.anchorNode.parentElement?.closest('.seg-item') : null;
+  items.forEach((el, i) => el.classList.toggle('current', i === items.length - 1 || el === held));
 }
 
-function isNearBottom() {
-  const t = els.transcript;
-  return t.scrollHeight - t.scrollTop - t.clientHeight < 120;
+// ---------- 跟随滚动：在最底部时跟着新字幕走；点一下、选字或往上翻就停住；滑回最底部再接着走 ----------
+function makeFollower(scroller, jumpBtn, growsFromBottom) {
+  const f = { follow: true, unseen: 0 };
+  let lastTop = 0, touchedAt = 0;
+  const gap = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+  const showJump = () => {
+    jumpBtn.hidden = f.follow;
+    jumpBtn.textContent = f.unseen ? `回到最新 · 新增 ${f.unseen} 段` : '回到最新';
+  };
+  f.pause = () => {
+    if (!f.follow) return;
+    f.follow = false; f.unseen = 0;
+    if (growsFromBottom) {
+      const first = scroller.firstElementChild;
+      const pad = parseFloat(getComputedStyle(scroller).paddingTop) || 0;
+      const h = first ? first.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - pad : 0;
+      scroller.style.setProperty('--spacer', Math.max(0, h) + 'px');
+      scroller.classList.add('held');
+    }
+    showJump();
+  };
+  f.resume = () => {
+    f.follow = true; f.unseen = 0;
+    scroller.classList.remove('held');
+    scroller.scrollTop = scroller.scrollHeight;
+    lastTop = scroller.scrollTop;
+    showJump();
+    markCurrent();
+  };
+  f.afterUpdate = (fresh) => {
+    if (f.follow) { scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; }
+    else if (fresh) { f.unseen++; showJump(); }
+  };
+  const touched = () => { touchedAt = Date.now(); };
+  scroller.addEventListener('pointerdown', () => { touched(); f.pause(); });
+  scroller.addEventListener('wheel', touched, { passive: true });
+  scroller.addEventListener('touchmove', touched, { passive: true });
+  scroller.addEventListener('keydown', touched);
+  scroller.addEventListener('scroll', () => {
+    const top = scroller.scrollTop;
+    const down = top > lastTop;
+    lastTop = top;
+    const byUser = Date.now() - touchedAt < 1500;   // 只认用户自己的滚动，程序跳到底部不算
+    if (!byUser) return;
+    if (f.follow && !down && gap() > 40) f.pause();
+    else if (!f.follow && down && gap() < 8) f.resume();
+  }, { passive: true });
+  jumpBtn.addEventListener('click', f.resume);
+  return f;
 }
+const mainFollow = makeFollower(els.transcript, els.mainJump, true);
+const sideFollow = makeFollower(els.sideList, els.sideJump, false);
+
+// 用键盘或拖动选字时也停住；选区消失后把大字样式还给最后一段
+document.addEventListener('selectionchange', () => {
+  const sel = getSelection();
+  if (sel && !sel.isCollapsed && sel.anchorNode) {
+    if (els.transcript.contains(sel.anchorNode)) mainFollow.pause();
+    if (els.sideList.contains(sel.anchorNode)) sideFollow.pause();
+  }
+  markCurrent();
+});
 
 function transcriptText() {
   return state.segments

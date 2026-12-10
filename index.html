@@ -6,7 +6,8 @@
 <title>同传字幕</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<!-- 改了 style.css 或 app.js 后把这里和下面 script 的 v= 加一，iPad Safari 才会取新文件 -->
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header class="bar">
@@ -36,7 +37,15 @@
 
 <main class="stage" id="stage">
   <h1 class="sr">实时翻译字幕</h1>
-  <div class="transcript" id="transcript" tabindex="0" aria-label="字幕记录"></div>
+  <div class="pane-main">
+    <div class="transcript" id="transcript" tabindex="0" aria-label="字幕记录"></div>
+    <button type="button" class="jump" id="mainJump" hidden>回到最新</button>
+  </div>
+  <aside class="side" id="side" aria-label="译文栏">
+    <div class="side-head">译文<span>点住可以选中复制，这一栏不会跟着跳</span></div>
+    <div class="side-list" id="sideList" tabindex="0"></div>
+    <button type="button" class="jump" id="sideJump" hidden>回到最新</button>
+  </aside>
 
   <section class="empty" id="empty" aria-labelledby="emptyTitle">
     <h2 id="emptyTitle">把听到的话实时翻成字幕</h2>
@@ -73,6 +82,7 @@
         <span class="num" id="sizeLabel">34</span>
         <button type="button" class="btn-icon" id="bigger" aria-label="字号调大">A+</button>
       </div>
+      <button type="button" class="btn-ghost" id="sideBtn" aria-pressed="true">译文栏</button>
       <button type="button" class="btn-ghost" id="copyBtn">复制全文</button>
       <button type="button" class="btn-ghost" id="exportBtn">导出 .txt</button>
       <button type="button" class="btn-ghost" id="clearBtn">清空</button>
@@ -109,6 +119,6 @@
   </form>
 </dialog>
 
-<script src="app.js"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
